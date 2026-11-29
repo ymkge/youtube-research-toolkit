@@ -4,5 +4,14 @@
     "subscriber_count": 12400,
     "view_count": 5569971,
     "video_count": 68
+  },
+  {
+    "date": "2026-11-30",
+    "subscriber_count": 12500,
+    "view_count": 5569971,
+    "video_count": 68,
+    "subscribers": 12500,
+    "views": 5569971,
+    "videos": 68
   }
 ]

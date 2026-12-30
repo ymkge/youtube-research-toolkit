@@ -10,7 +10,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { TrendingUp, Users, Play, CheckSquare, Square, RefreshCw, AlertCircle, Filter, Search, X } from 'lucide-react';
+import { TrendingUp, Users, Play, CheckSquare, Square, RefreshCw, AlertCircle, Filter, Search, X, Tag } from 'lucide-react';
 
 // 数値を読みやすい単位（万、億）にフォーマット
 function formatNumber(num: number): string {
@@ -35,17 +35,43 @@ export default function GrowthComparisonView() {
   const [customMinSubs, setCustomMinSubs] = useState<string>('');
   // 左サイドバーチャンネル検索クエリ
   const [searchQuery, setSearchQuery] = useState<string>('');
+  // タグ絞り込みステート
+  const [selectedTag, setSelectedTag] = useState<string>('ALL');
+
+  // タグ集計 (件数降順、同数時はタグ名昇順)
+  const tagSummaries = useMemo(() => {
+    if (!data) return [];
+    const counts: Record<string, number> = {};
+    data.channels.forEach((c) => {
+      if (c.tags && Array.isArray(c.tags)) {
+        c.tags.forEach((t) => {
+          const clean = t.trim();
+          if (clean) {
+            counts[clean] = (counts[clean] || 0) + 1;
+          }
+        });
+      }
+    });
+    return Object.entries(counts)
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  }, [data]);
 
   const filteredChannels = useMemo(() => {
     if (!data) return [];
-    if (!searchQuery.trim()) return data.channels;
     const query = searchQuery.toLowerCase().trim();
     return data.channels.filter((c) => {
+      if (selectedTag !== 'ALL') {
+        if (!c.tags || !c.tags.includes(selectedTag)) {
+          return false;
+        }
+      }
+      if (!query) return true;
       const matchTitle = c.title.toLowerCase().includes(query);
       const matchUrl = c.custom_url ? c.custom_url.toLowerCase().includes(query) : false;
       return matchTitle || matchUrl;
     });
-  }, [data, searchQuery]);
+  }, [data, searchQuery, selectedTag]);
 
   const loadData = async () => {
     setIsLoading(true);
@@ -76,7 +102,7 @@ export default function GrowthComparisonView() {
   const selectAll = () => {
     if (!data) return;
     const targetIds = filteredChannels.filter((c) => c.has_history).map((c) => c.id);
-    if (!searchQuery.trim()) {
+    if (!searchQuery.trim() && selectedTag === 'ALL') {
       setSelectedChannelIds(targetIds);
     } else {
       setSelectedChannelIds((prev) => Array.from(new Set([...prev, ...targetIds])));
@@ -85,12 +111,26 @@ export default function GrowthComparisonView() {
 
   const deselectAll = () => {
     if (!data) return;
-    if (!searchQuery.trim()) {
+    if (!searchQuery.trim() && selectedTag === 'ALL') {
       setSelectedChannelIds([]);
     } else {
       const targetIdsSet = new Set(filteredChannels.map((c) => c.id));
       setSelectedChannelIds((prev) => prev.filter((id) => !targetIdsSet.has(id)));
     }
+  };
+
+  // タグによる絞り込みと該当チャンネルの一括選択
+  const handleSelectTag = (tag: string) => {
+    if (!data) return;
+    if (tag === 'ALL' || tag === selectedTag) {
+      setSelectedTag('ALL');
+      return;
+    }
+    setSelectedTag(tag);
+    const matchedIds = data.channels
+      .filter((c) => c.has_history && c.tags?.includes(tag))
+      .map((c) => c.id);
+    setSelectedChannelIds(matchedIds);
   };
 
   // ランク別、ピン留め、急成長、衰退のワンタップ一括選択ハンドラー
@@ -355,6 +395,36 @@ export default function GrowthComparisonView() {
                 適用
               </button>
             </form>
+
+            {/* タグ絞り込み・一括選択セクション */}
+            {tagSummaries.length > 0 && (
+              <div className={styles.tagFilterSection}>
+                <span className={styles.filterSectionLabel}>
+                  <Tag size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '4px' }} />
+                  タグで絞り込み＆一括選択:
+                </span>
+                <div className={styles.tagFilterList}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTag('ALL')}
+                    className={`${styles.tagFilterBtn} ${selectedTag === 'ALL' ? styles.tagFilterBtnActive : ''}`}
+                  >
+                    すべて
+                  </button>
+                  {tagSummaries.map(({ tag, count }) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => handleSelectTag(tag)}
+                      className={`${styles.tagFilterBtn} ${selectedTag === tag ? styles.tagFilterBtnActive : ''}`}
+                      title={`「${tag}」タグのチャンネルを絞り込み＆一括選択 (${count}件)`}
+                    >
+                      #{tag} ({count})
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* チャンネルリスト検索窓 */}
             <div className={styles.sidebarSearchWrapper}>

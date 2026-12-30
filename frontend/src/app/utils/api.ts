@@ -271,6 +271,7 @@ export interface ComparisonChannelItem {
   is_pinned?: boolean;
   daily_sub_growth?: number;
   daily_view_growth_rate?: number;
+  tags?: string[];
 }
 
 export interface ComparisonTimelineEntry {

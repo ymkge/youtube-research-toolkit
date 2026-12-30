@@ -1,3 +1,4 @@
+import json
 import pytest
 from datetime import datetime, timedelta
 from app.models.channel import Channel
@@ -122,3 +123,39 @@ def test_get_channels_comparison_zero_division_safety(client, db):
     # 0除算例外が起きず 0.0% にフォールバックされていること
     assert timeline[1][f"sub_growth_{c.id}"] == 0.0
     assert timeline[1][f"view_growth_{c.id}"] == 0.0
+
+
+def test_get_channels_comparison_includes_tags(client, db):
+    """
+    Issue #128: /api/channels/comparison が各チャンネルの tags を
+    安全にパースして配列として返却することを検証。
+    """
+    c1 = Channel(
+        youtube_channel_id="UC_TAG_COMP_1",
+        title="Tag Channel 1",
+        tags=json.dumps([" ポモドーロ ", "作業用BGM", ""]),
+        sort_order=0,
+    )
+    c2 = Channel(
+        youtube_channel_id="UC_TAG_COMP_2",
+        title="Tag Channel 2",
+        tags=None,
+        sort_order=1,
+    )
+    c3 = Channel(
+        youtube_channel_id="UC_TAG_COMP_3",
+        title="Tag Channel 3",
+        tags="invalid-json",
+        sort_order=2,
+    )
+    db.add_all([c1, c2, c3])
+    db.commit()
+
+    response = client.get("/api/channels/comparison")
+    assert response.status_code == 200
+
+    channels_map = {c["youtube_channel_id"]: c for c in response.json()["channels"]}
+    assert channels_map["UC_TAG_COMP_1"]["tags"] == ["ポモドーロ", "作業用BGM"]
+    assert channels_map["UC_TAG_COMP_2"]["tags"] == []
+    assert channels_map["UC_TAG_COMP_3"]["tags"] == []
+

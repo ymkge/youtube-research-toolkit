@@ -1,9 +1,11 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from typing import List, Dict, Any
+import json
 from app.db.session import get_db
 from app.models.channel import Channel
 from app.models.channel_stats_history import ChannelStatsHistory
+from app.schemas.channel import ChannelResponse
 
 router = APIRouter()
 
@@ -92,6 +94,7 @@ def get_channels_comparison(db: Session = Depends(get_db)):
             "is_pinned": channel.is_pinned,
             "daily_sub_growth": daily_sub_growth,
             "daily_view_growth_rate": daily_view_growth_rate,
+            "tags": ChannelResponse.parse_tags(channel.tags),
         })
 
         if not has_history:

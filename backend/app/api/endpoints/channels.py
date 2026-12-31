@@ -212,6 +212,7 @@ def sync_channel_videos(db: Session, channel: Channel, uploads_playlist_id: str,
 
     channel.videos_synced_at = datetime.datetime.utcnow()
     channel.updated_at = datetime.datetime.utcnow()
+    sync_parent_channel_stats(db, channel.id)
     db.commit()
 
 @router.post("/", response_model=ChannelResponse, status_code=status.HTTP_201_CREATED)
@@ -409,7 +410,6 @@ def get_channels(db: Session = Depends(get_db)):
         video_map[v.channel_id].append(v)
 
     res_list = []
-    need_commit = False
     for c in channels:
         ch_videos = video_map.get(c.id, [])
         avg_dur, avg_v, avg_f, latest_u, s_cnt, l_cnt, r_cnt, s_rat, l_rat, w_cnt = calculate_channel_metrics(db, c.id, videos=ch_videos)
@@ -420,14 +420,14 @@ def get_channels(db: Session = Depends(get_db)):
 
         ch_histories = history_map.get(c.id, [])
 
-        # 最新履歴が存在する場合、親Channelおよび最新履歴カラムを最新実態数値と完全に同調補正 (セルフヒーリング)
-        if ch_histories:
-            sync_parent_channel_stats(db, c.id)
-            need_commit = True
-            # メモリ上の ch_histories[0] の再生数・動画数も補正後の親数値と即座に同調
-            latest_h = ch_histories[0]
-            latest_h.view_count = c.view_count
-            latest_h.video_count = c.video_count
+        # メモリ上の履歴・動画データのみで実態数値を算出 (N+1クエリおよびGET時のDB更新を排除)
+        sum_views = sum(v.view_count for v in ch_videos if v.view_count) if ch_videos else 0
+        vid_count = len(ch_videos) if ch_videos else 0
+        latest_h = ch_histories[0] if ch_histories else None
+
+        effective_sub = latest_h.subscriber_count if latest_h else (c.subscriber_count or 0)
+        effective_view = max(latest_h.view_count if latest_h else 0, sum_views, c.view_count or 0)
+        effective_video = max(latest_h.video_count if latest_h else 0, vid_count, c.video_count or 0)
 
         # 前日比登録者増加数 & 総再生数成長率(%)の計算 (直近2件の差分)
         sub_growth = 0
@@ -437,7 +437,7 @@ def get_channels(db: Session = Depends(get_db)):
             prev_sub = ch_histories[1].subscriber_count or 0
             sub_growth = latest_sub - prev_sub
 
-            latest_view = ch_histories[0].view_count or 0
+            latest_view = effective_view
             prev_view = ch_histories[1].view_count or 0
 
             # 過去動画の初回インポートによる再生数の急増（偽成長ジャンプ）を防ぐ補正
@@ -445,7 +445,7 @@ def get_channels(db: Session = Depends(get_db)):
             organic_growth = sum((v.daily_view_growth or 0) for v in ch_videos)
             raw_view_diff = latest_view - prev_view
             prev_vid_cnt = ch_histories[1].video_count or 0
-            curr_vid_cnt = ch_histories[0].video_count or 0
+            curr_vid_cnt = effective_video
 
             # 動画本数が増加しており、かつ差分が動画の日次増分合計と大きく乖離している場合（過去動画インポート時）
             if curr_vid_cnt > prev_vid_cnt and organic_growth > 0 and raw_view_diff > organic_growth:
@@ -490,6 +490,9 @@ def get_channels(db: Session = Depends(get_db)):
                 ))
 
         item_res = ChannelResponse.model_validate(c)
+        item_res.subscriber_count = effective_sub
+        item_res.view_count = effective_view
+        item_res.video_count = effective_video
         item_res.daily_sub_growth = sub_growth
         item_res.daily_view_growth_rate = view_growth_rate
         item_res.short_video_count = s_cnt

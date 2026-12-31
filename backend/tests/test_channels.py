@@ -122,9 +122,12 @@ def test_delete_channel(client, db):
 
 def test_sync_parent_channel_stats_on_kpi_mismatch(client, db):
     """
-    親 Channel のカラム値が過去のままで ChannelStatsHistory の最新値と乖離している場合、
-    GET /api/channels 呼び出し時に最新値へ自動同調補正（セルフヒーリング）されることを検証します。
+    Issue #129: 親 Channel のカラム値が過去のままで ChannelStatsHistory の最新値と乖離している場合でも、
+    GET /api/channels 呼び出し時は DB を書き換えずにメモリ上で最新値へ補正したレスポンスを返し、
+    明示的な sync_parent_channel_stats 実行時に DB 内の親 Channel が修復されることを検証します。
     """
+    from app.api.endpoints.channels import sync_parent_channel_stats
+
     c = Channel(
         youtube_channel_id="UC_MISMATCH",
         title="Mismatch Channel",
@@ -152,12 +155,21 @@ def test_sync_parent_channel_stats_on_kpi_mismatch(client, db):
     data = res.json()
     target_c = next(item for item in data if item["id"] == c.id)
 
-    # レスポンスの数値が最新履歴（38, 4056, 73）に同調補正されていることを検証
+    # レスポンスの数値が最新履歴（38, 4056, 73）に補正されていることを検証
     assert target_c["subscriber_count"] == 38
     assert target_c["view_count"] == 4056
     assert target_c["video_count"] == 73
 
-    # DB 内の親 Channel レコードも修復されていることを検証 (セッションキャッシュをクエリで再取得)
+    # GET リクエストでは DB 内の親 Channel レコードは書き換えられていないことを検証
+    db.expire_all()
+    not_mutated_c = db.query(Channel).filter(Channel.id == c.id).first()
+    assert not_mutated_c.subscriber_count == 30
+    assert not_mutated_c.view_count == 3240
+    assert not_mutated_c.video_count == 64
+
+    # 同期処理 (sync_parent_channel_stats) を呼ぶと DB 内の親 Channel レコードが修復されることを検証
+    sync_parent_channel_stats(db, c.id)
+    db.commit()
     repaired_c = db.query(Channel).filter(Channel.id == c.id).first()
     assert repaired_c.subscriber_count == 38
     assert repaired_c.view_count == 4056
@@ -934,4 +946,80 @@ def test_sync_all_metadata_allows_subscriber_decrease(mock_youtube, client, db):
     target_ch = next(item for item in channels_list if item["id"] == c.id)
     assert target_ch["subscriber_count"] == 57
     assert target_ch["daily_sub_growth"] == -1
+
+
+def test_get_channels_no_n_plus_one_queries(client, db):
+    """
+    Issue #129: 複数チャンネル登録時でも GET /api/channels/ 実行時に
+    N+1 クエリおよび UPDATE/INSERT による DB 更新が発生しないことを検証。
+    """
+    from sqlalchemy import event
+
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+
+    for i in range(5):
+        ch = Channel(
+            youtube_channel_id=f"UC_N1_TEST_{i}",
+            title=f"N+1 Test Channel {i}",
+            subscriber_count=100 + i,
+            view_count=1000 + i * 100,
+            video_count=10 + i,
+            sort_order=i,
+        )
+        db.add(ch)
+        db.flush()
+        db.add_all([
+            ChannelStatsHistory(
+                channel_id=ch.id,
+                subscriber_count=95 + i,
+                view_count=900 + i * 100,
+                video_count=10 + i,
+                recorded_at=yesterday,
+            ),
+            ChannelStatsHistory(
+                channel_id=ch.id,
+                subscriber_count=100 + i,
+                view_count=1000 + i * 100,
+                video_count=10 + i,
+                recorded_at=today,
+            ),
+            Video(
+                channel_id=ch.id,
+                youtube_video_id=f"vid_n1_{i}_1",
+                title="Video 1",
+                view_count=600,
+                published_at=datetime.utcnow(),
+            ),
+            Video(
+                channel_id=ch.id,
+                youtube_video_id=f"vid_n1_{i}_2",
+                title="Video 2",
+                view_count=500,
+                published_at=datetime.utcnow(),
+            ),
+        ])
+    db.commit()
+
+    executed_statements = []
+
+    def before_cursor_execute(conn, cursor, statement, parameters, context, executemany):
+        executed_statements.append(statement.strip().upper())
+
+    engine = db.get_bind()
+    event.listen(engine, "before_cursor_execute", before_cursor_execute)
+    try:
+        res = client.get("/api/channels/")
+    finally:
+        event.remove(engine, "before_cursor_execute", before_cursor_execute)
+
+    assert res.status_code == 200
+    assert len(res.json()) == 5
+
+    # 書き込み系クエリが発生していないこと
+    write_queries = [s for s in executed_statements if not s.startswith("SELECT")]
+    assert write_queries == [], f"Unexpected write queries during GET: {write_queries}"
+
+    # 5チャンネルに対しても一括SELECT 3本（channels, histories, videos）のみであること
+    assert len(executed_statements) == 3, f"Expected 3 SELECT queries, got {len(executed_statements)}: {executed_statements}"
 

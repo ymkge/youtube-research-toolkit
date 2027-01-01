@@ -4,6 +4,7 @@ from datetime import datetime, date, timedelta
 from app.models.channel import Channel
 from app.models.video import Video
 from app.models.channel_stats_history import ChannelStatsHistory
+from app.core.datetime_utils import utc_now
 
 # YouTube API のモックデータ
 MOCK_CHANNEL_INFO = {
@@ -85,8 +86,8 @@ def test_get_all_channels(client, db):
     db.commit()
 
     # c1 (Channel A) に2件の時系列履歴を追加 (最新: 250, 1日前: 100 ➔ 差分 +150)
-    h1 = ChannelStatsHistory(channel_id=c1.id, subscriber_count=100, recorded_at=datetime.utcnow() - timedelta(days=1))
-    h2 = ChannelStatsHistory(channel_id=c1.id, subscriber_count=250, recorded_at=datetime.utcnow())
+    h1 = ChannelStatsHistory(channel_id=c1.id, subscriber_count=100, recorded_at=utc_now() - timedelta(days=1))
+    h2 = ChannelStatsHistory(channel_id=c1.id, subscriber_count=250, recorded_at=utc_now())
     db.add_all([h1, h2])
     db.commit()
 
@@ -109,7 +110,7 @@ def test_delete_channel(client, db):
     db.add(c)
     db.flush()
 
-    v = Video(channel_id=c.id, youtube_video_id="video_del_id", title="Video to Del", published_at=datetime.utcnow())
+    v = Video(channel_id=c.id, youtube_video_id="video_del_id", title="Video to Del", published_at=utc_now())
     db.add(v)
     db.commit()
 
@@ -143,7 +144,7 @@ def test_sync_parent_channel_stats_on_kpi_mismatch(client, db):
         subscriber_count=38,   # 最新履歴データ
         view_count=4056,
         video_count=73,
-        recorded_at=datetime.utcnow().date()
+        recorded_at=utc_now().date()
     )
     db.add(h_latest)
     db.commit()
@@ -301,8 +302,8 @@ def test_sync_parent_channel_stats_heals_view_and_video_count(client, db):
     db.add(h)
 
     # 実態の動画データ (合計 6500回 / 43本)
-    v1 = Video(channel_id=c.id, youtube_video_id="v_heal_1", title="Hit Video", view_count=1500, published_at=datetime.utcnow())
-    v2 = Video(channel_id=c.id, youtube_video_id="v_heal_2", title="Regular Video", view_count=5000, published_at=datetime.utcnow())
+    v1 = Video(channel_id=c.id, youtube_video_id="v_heal_1", title="Hit Video", view_count=1500, published_at=utc_now())
+    v2 = Video(channel_id=c.id, youtube_video_id="v_heal_2", title="Regular Video", view_count=5000, published_at=utc_now())
     db.add_all([v1, v2])
     db.commit()
 
@@ -329,7 +330,7 @@ def test_sync_parent_channel_stats_heals_latest_history_and_growth_rate(client, 
     # 09/08 (本日): APIラグにより古い 5205回 が記録されたケース
     h2 = ChannelStatsHistory(channel_id=c.id, subscriber_count=48, view_count=5205, video_count=84, recorded_at=date(2026, 9, 8))
     
-    v1 = Video(channel_id=c.id, youtube_video_id="v_atomic_1", title="Hit Vid", view_count=6136, published_at=datetime.utcnow())
+    v1 = Video(channel_id=c.id, youtube_video_id="v_atomic_1", title="Hit Vid", view_count=6136, published_at=utc_now())
     db.add_all([h1, h2, v1])
     db.commit()
 
@@ -351,7 +352,7 @@ def test_sync_parent_channel_stats_heals_latest_history_and_growth_rate(client, 
     assert target_data["daily_view_growth_rate"] > 0
 
 
-@patch("app.api.endpoints.channels.youtube_service")
+@patch("app.api.endpoints.channels_sync.youtube_service")
 def test_sync_all_channel_metadata(mock_youtube, client, db):
     """
     全チャンネルのメタデータ（概要欄・タイトル等）一括同期APIのテスト。
@@ -463,7 +464,7 @@ def test_get_channels_includes_top_videos(client, db):
     db.flush()
 
     # 動画4本作成 (再生数: 10,000, 5,000, 2,000, 500) 平均 = 4375
-    now = datetime.utcnow()
+    now = utc_now()
     v1 = Video(channel_id=c.id, youtube_video_id="v_top_1", title="Hit Video 1", view_count=10000, published_at=now - timedelta(days=5), is_short=False)
     v2 = Video(channel_id=c.id, youtube_video_id="v_top_2", title="Hit Video 2", view_count=5000, published_at=now - timedelta(days=10), is_short=True)
     v3 = Video(channel_id=c.id, youtube_video_id="v_top_3", title="Hit Video 3", view_count=2000, published_at=now - timedelta(days=20), is_short=False)
@@ -537,7 +538,7 @@ def test_sync_channel_videos_same_day_resync_guard(db):
     db.add(c)
     db.commit()
 
-    now_utc = datetime.utcnow()
+    now_utc = utc_now()
     # 前日時点: view_count = 1000, previous_view_count = 800, growth = 200 (昨日の同期)
     v = Video(
         channel_id=c.id,
@@ -606,7 +607,7 @@ def test_sync_channel_videos_past_vs_fresh_upload(db):
     db.add(c)
     db.commit()
 
-    now_utc = datetime.utcnow()
+    now_utc = utc_now()
     fresh_pub = now_utc - timedelta(hours=10)
     past_pub = now_utc - timedelta(days=30)
 
@@ -658,7 +659,7 @@ def test_get_channels_prevents_growth_jump_on_past_video_import(client, db):
     db.commit()
 
     # 前日履歴: 10本、10,000回
-    yesterday = datetime.utcnow().date() - timedelta(days=1)
+    yesterday = utc_now().date() - timedelta(days=1)
     h_prev = ChannelStatsHistory(
         channel_id=c.id,
         subscriber_count=100,
@@ -667,7 +668,7 @@ def test_get_channels_prevents_growth_jump_on_past_video_import(client, db):
         recorded_at=yesterday
     )
     # 本日履歴: 12本（過去動画2本追加）、10,600回（過去動画分+550回、既存増+50回）
-    today = datetime.utcnow().date()
+    today = utc_now().date()
     h_curr = ChannelStatsHistory(
         channel_id=c.id,
         subscriber_count=100,
@@ -685,7 +686,7 @@ def test_get_channels_prevents_growth_jump_on_past_video_import(client, db):
         view_count=10050,
         previous_view_count=10000,
         daily_view_growth=50,
-        published_at=datetime.utcnow() - timedelta(days=5)
+        published_at=utc_now() - timedelta(days=5)
     )
     # 過去動画の初回インポート（daily_view_growth=0）
     v_past = Video(
@@ -695,7 +696,7 @@ def test_get_channels_prevents_growth_jump_on_past_video_import(client, db):
         view_count=550,
         previous_view_count=550,
         daily_view_growth=0,
-        published_at=datetime.utcnow() - timedelta(days=60)
+        published_at=utc_now() - timedelta(days=60)
     )
     db.add_all([v_existing, v_past])
     db.commit()
@@ -880,7 +881,7 @@ def test_update_channel_tags_and_get_all_tags(client, db):
     assert bad_res.status_code == 404
 
 
-@patch("app.api.endpoints.channels.youtube_service")
+@patch("app.api.endpoints.channels_sync.youtube_service")
 def test_sync_all_metadata_allows_subscriber_decrease(mock_youtube, client, db):
     """
     Issue #126: 一括メタデータ同期 API において、登録者数の減少が正常に反映され、
@@ -989,14 +990,14 @@ def test_get_channels_no_n_plus_one_queries(client, db):
                 youtube_video_id=f"vid_n1_{i}_1",
                 title="Video 1",
                 view_count=600,
-                published_at=datetime.utcnow(),
+                published_at=utc_now(),
             ),
             Video(
                 channel_id=ch.id,
                 youtube_video_id=f"vid_n1_{i}_2",
                 title="Video 2",
                 view_count=500,
-                published_at=datetime.utcnow(),
+                published_at=utc_now(),
             ),
         ])
     db.commit()

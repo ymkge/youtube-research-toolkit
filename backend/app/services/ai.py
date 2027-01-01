@@ -8,6 +8,7 @@ from google.genai import types, errors
 from typing import Optional, List
 from fastapi import HTTPException, status
 from app.core.config import settings
+from app.core.datetime_utils import utc_now
 from app.schemas.ai_analysis import AIAnalysisResponse, FeaturedVideoInfo
 
 from pathlib import Path
@@ -137,7 +138,7 @@ class AIService:
         conv_rate = (subscribers / total_views * 100.0) if total_views > 0 else 0.0
         views_per_sub = (total_views / subscribers) if subscribers > 0 else 0
 
-        now_date = datetime.datetime.utcnow()
+        now_date = utc_now()
         pub_dates = []
         for v in videos:
             p = v.get('published_at')

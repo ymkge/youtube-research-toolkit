@@ -8,6 +8,7 @@ from app.scripts.fetch_stats import get_stat_value, run_json_mode, run_sync_json
 from app.models.channel import Channel
 from app.models.channel_stats_history import ChannelStatsHistory
 from app.models.video import Video
+from app.core.datetime_utils import utc_now
 
 def test_get_stat_value_normal_and_fallback():
     item1 = {"subscriber_count": 100, "view_count": 500, "video_count": 10}
@@ -36,8 +37,8 @@ def test_run_sync_json_mode_dual_max_guard(db: Session, tmp_path, monkeypatch):
     db.commit()
 
     # Add videos to DB
-    v1 = Video(channel_id=c.id, youtube_video_id="v_g1", title="V1", view_count=3000, published_at=datetime.utcnow())
-    v2 = Video(channel_id=c.id, youtube_video_id="v_g2", title="V2", view_count=4000, published_at=datetime.utcnow())
+    v1 = Video(channel_id=c.id, youtube_video_id="v_g1", title="V1", view_count=3000, published_at=utc_now())
+    v2 = Video(channel_id=c.id, youtube_video_id="v_g2", title="V2", view_count=4000, published_at=utc_now())
     db.add_all([v1, v2])
     db.commit()
 

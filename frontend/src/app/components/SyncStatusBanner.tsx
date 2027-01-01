@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import styles from './SyncStatusBanner.module.css';
 import { SyncStatusResponse, fetchSyncStatus, fetchMissingTodayStats, syncAllChannelMetadata } from '../utils/api';
+import { useToast } from './Toast';
 
 interface SyncStatusBannerProps {
   onRefreshData?: () => void;
@@ -15,6 +16,7 @@ export const SyncStatusBanner: React.FC<SyncStatusBannerProps> = ({ onRefreshDat
   const [syncingMetadata, setSyncingMetadata] = useState<boolean>(false);
   const [showModal, setShowModal] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   const loadStatus = async () => {
     try {
@@ -38,14 +40,14 @@ export const SyncStatusBanner: React.FC<SyncStatusBannerProps> = ({ onRefreshDat
     try {
       setFetchingMissing(true);
       const result = await fetchMissingTodayStats();
-      alert(result.message);
+      showToast(result.message, 'success');
       setShowModal(false);
       await loadStatus();
       if (onRefreshData) {
         onRefreshData();
       }
     } catch (err: any) {
-      alert(`データ取得エラー: ${err.message || '失敗しました。'}`);
+      showToast(`データ取得エラー: ${err.message || '失敗しました。'}`, 'error');
     } finally {
       setFetchingMissing(false);
     }
@@ -55,12 +57,12 @@ export const SyncStatusBanner: React.FC<SyncStatusBannerProps> = ({ onRefreshDat
     try {
       setSyncingMetadata(true);
       const result = await syncAllChannelMetadata();
-      alert(result.message);
+      showToast(result.message, 'success');
       if (onRefreshData) {
         onRefreshData();
       }
     } catch (err: any) {
-      alert(`チャンネル情報同期エラー: ${err.message || '失敗しました。'}`);
+      showToast(`チャンネル情報同期エラー: ${err.message || '失敗しました。'}`, 'error');
     } finally {
       setSyncingMetadata(false);
     }

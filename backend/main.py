@@ -1,10 +1,12 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from sqlalchemy import inspect, text
 import os
 
 from app.db.session import engine, Base, SessionLocal
+from app.core.datetime_utils import utc_now
 from app.api.endpoints.channels import router as channels_router
 from app.api.endpoints.comparison import router as comparison_router
 
@@ -162,7 +164,7 @@ def cleanup_past_videos_growth():
                     if vid.previous_view_count != curr_views or vid.daily_view_growth != 0 or vid.last_growth_updated_at is None:
                         vid.previous_view_count = curr_views
                         vid.daily_view_growth = 0
-                        vid.last_growth_updated_at = datetime.datetime.utcnow()
+                        vid.last_growth_updated_at = utc_now()
                         fixed_count += 1
                         
         if fixed_count > 0:
@@ -178,10 +180,20 @@ run_migrations()
 populate_missing_countries()
 cleanup_past_videos_growth()
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    サーバー起動時に DB マイグレーションと JSON 履歴ファイル（GitHub Actionsからプッシュされた時系列統計）を SQLite DB にマージします。
+    """
+    startup_event()
+    yield
+
+
 app = FastAPI(
     title="YouTube Research Toolkit API",
     description="YouTube競合分析およびポジショニング分析用APIサービス",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
 
 # CORS設定
@@ -227,7 +239,7 @@ async def auto_sync_videos_background():
     db = SessionLocal()
     try:
         channels = db.query(Channel).all()
-        now = datetime.datetime.utcnow()
+        now = utc_now()
         threshold = now - datetime.timedelta(hours=12)
 
         # 急成長チャンネル (直近の daily_view_growth_rate >= 2.0 または daily_sub_growth >= 100) を最優先で先頭に配置
@@ -296,7 +308,6 @@ def ensure_db_migrations():
         except Exception as e:
             print(f"Migration warning: {e}")
 
-@app.on_event("startup")
 def startup_event():
     """
     サーバー起動時に DB マイグレーションと JSON 履歴ファイル（GitHub Actionsからプッシュされた時系列統計）を SQLite DB にマージします。

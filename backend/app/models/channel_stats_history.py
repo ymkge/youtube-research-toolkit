@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Integer, BigInteger, Date, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from app.db.session import Base
+from app.core.datetime_utils import utc_now
 import datetime
 
 class ChannelStatsHistory(Base):
@@ -12,7 +13,7 @@ class ChannelStatsHistory(Base):
     view_count = Column(BigInteger, default=0, nullable=False) # 再生数は大きい数値になるため BigInteger を採用
     video_count = Column(Integer, default=0, nullable=False)
     recorded_at = Column(Date, default=datetime.date.today, nullable=False, index=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     # チャンネルとのリレーションシップ
     channel = relationship("Channel", back_populates="stats_history")

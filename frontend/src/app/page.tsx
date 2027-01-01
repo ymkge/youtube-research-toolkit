@@ -8,16 +8,13 @@ import AIAnalysisModal from './components/AIAnalysisModal';
 import GrowthComparisonView from './components/GrowthComparisonView';
 import { SyncStatusBanner } from './components/SyncStatusBanner';
 import { MilestoneModal } from './components/MilestoneModal';
-import { LayoutDashboard, LineChart as LineChartIcon, ArrowUpDown, ArrowUp, ArrowDown, Search, X, Filter, RotateCcw, TrendingUp, TrendingDown, BarChart2, Trophy, Flame, Megaphone, Tag } from 'lucide-react';
+import { useToast } from './components/Toast';
+import DashboardFilterBar, { SortKey, SortOrder, RankFilter, SignalFilter, TrendMetric } from './components/DashboardFilterBar';
+import { LayoutDashboard, LineChart as LineChartIcon, RotateCcw, Trophy, Filter } from 'lucide-react';
 import styles from './page.module.css';
 
-type SortKey = 'custom' | 'subscribers' | 'views' | 'videos' | 'avg_views';
-type SortOrder = 'desc' | 'asc';
-type RankFilter = 'ALL' | 'DIAMOND' | 'GOLD' | 'SILVER' | 'BRONZE' | 'PINNED';
-type SignalFilter = 'ALL' | 'HOT' | 'DECLINING' | 'AD_SUSPECTED';
-type TrendMetric = 'views' | 'subscribers' | 'videos' | 'weekday';
-
 export default function Home() {
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<'dashboard' | 'comparison'>('dashboard');
   const [channels, setChannels] = useState<Channel[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -237,7 +234,7 @@ export default function Home() {
       // 削除成功時にローカルステートから除外
       setChannels((prev) => prev.filter((c) => c.id !== channelId));
     } catch (err: any) {
-      alert(err.message || '削除中にエラーが発生しました。');
+      showToast(err.message || '削除中にエラーが発生しました。', 'error');
       throw err; // 子コンポーネントにエラーを伝える
     }
   };
@@ -257,7 +254,7 @@ export default function Home() {
         });
       });
     } catch (err: any) {
-      alert(err.message || 'ピン留めの更新に失敗しました。');
+      showToast(err.message || 'ピン留めの更新に失敗しました。', 'error');
       throw err;
     }
   };
@@ -377,209 +374,30 @@ export default function Home() {
 
                 {/* 検索・フィルター ＆ ソートコントロール */}
                 {!isLoading && channels.length > 0 && (
-                  <div className={styles.controlsRow}>
-                    {/* キーワード検索窓 */}
-                    <div className={styles.searchWrapper}>
-                      <Search size={14} className={styles.searchIcon} />
-                      <input
-                        type="text"
-                        placeholder="チャンネル名・ハンドル名で検索..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className={styles.searchInput}
-                      />
-                      {searchQuery && (
-                        <button onClick={() => setSearchQuery('')} className={styles.clearSearchBtn} title="検索文字をクリア">
-                          <X size={12} />
-                        </button>
-                      )}
-                    </div>
-
-                    {/* タグフィルター */}
-                    <div className={styles.tagFilterWrapper}>
-                      <Tag size={13} className={styles.tagFilterIcon} />
-                      <select
-                        value={selectedTag}
-                        onChange={(e) => setSelectedTag(e.target.value)}
-                        className={`${styles.tagSelect} ${selectedTag !== 'ALL' ? styles.tagSelectActive : ''}`}
-                        title="登録チャンネルのタグで絞り込み"
-                      >
-                        <option value="ALL">🏷️ タグ: すべて ({channels.length})</option>
-                        {tagSummaries.map((ts) => (
-                          <option key={ts.tag} value={ts.tag}>
-                            🏷️ {ts.tag} ({ts.count})
-                          </option>
-                        ))}
-                      </select>
-                      {selectedTag !== 'ALL' && (
-                        <button
-                          onClick={() => setSelectedTag('ALL')}
-                          className={styles.clearTagBtn}
-                          title="タグフィルターを解除"
-                        >
-                          <X size={12} />
-                        </button>
-                      )}
-                    </div>
-
-                    {/* 規模ランク・ピン留めフィルターチップ */}
-                    <div className={styles.filterChipGroup}>
-                      <button
-                        className={`${styles.filterChip} ${rankFilter === 'ALL' ? styles.chipActive : ''}`}
-                        onClick={() => setRankFilter('ALL')}
-                      >
-                        すべて
-                      </button>
-                      <button
-                        className={`${styles.filterChip} ${rankFilter === 'DIAMOND' ? styles.chipActive : ''}`}
-                        onClick={() => setRankFilter('DIAMOND')}
-                        title="登録者数 10万人以上"
-                      >
-                        💎 10万+
-                      </button>
-                      <button
-                        className={`${styles.filterChip} ${rankFilter === 'GOLD' ? styles.chipActive : ''}`}
-                        onClick={() => setRankFilter('GOLD')}
-                        title="登録者数 1万人〜10万人未満"
-                      >
-                        🥇 1万+
-                      </button>
-                      <button
-                        className={`${styles.filterChip} ${rankFilter === 'SILVER' ? styles.chipActive : ''}`}
-                        onClick={() => setRankFilter('SILVER')}
-                        title="登録者数 1,000人〜1万人未満"
-                      >
-                        🥈 1千+
-                      </button>
-                      <button
-                        className={`${styles.filterChip} ${rankFilter === 'BRONZE' ? styles.chipActive : ''}`}
-                        onClick={() => setRankFilter('BRONZE')}
-                        title="登録者数 1,000人未満"
-                      >
-                        🥉 1千未満
-                      </button>
-                      <button
-                        className={`${styles.filterChip} ${rankFilter === 'PINNED' ? styles.chipActive : ''}`}
-                        onClick={() => setRankFilter('PINNED')}
-                        title="ピン留め済みチャンネルのみ表示"
-                      >
-                        📌 ピン留め
-                      </button>
-                      <button
-                        className={`${styles.filterChip} ${styles.hotFilterChip} ${signalFilter === 'HOT' ? styles.hotChipActive : ''}`}
-                        onClick={() => setSignalFilter(signalFilter === 'HOT' ? 'ALL' : 'HOT')}
-                        title="前日比で登録者+100名以上または再生数+2.0%以上急増中のチャンネル"
-                      >
-                        🔥 急成長 ({channels.filter(c => ((c as any).daily_sub_growth ?? 0) >= 100 || ((c as any).daily_view_growth_rate ?? 0) >= 2.0).length})
-                      </button>
-                      <button
-                        className={`${styles.filterChip} ${styles.declineFilterChip} ${signalFilter === 'DECLINING' ? styles.declineChipActive : ''}`}
-                        onClick={() => setSignalFilter(signalFilter === 'DECLINING' ? 'ALL' : 'DECLINING')}
-                        title="前日比で登録者数が減少中の衰退チャンネル"
-                      >
-                        📉 衰退 ({channels.filter(c => ((c as any).daily_sub_growth ?? 0) < 0 || ((c as any).daily_view_growth_rate ?? 0) < 0).length})
-                      </button>
-                      <button
-                        className={`${styles.filterChip} ${styles.adFilterChip} ${signalFilter === 'AD_SUSPECTED' ? styles.adChipActive : ''}`}
-                        onClick={() => setSignalFilter(signalFilter === 'AD_SUSPECTED' ? 'ALL' : 'AD_SUSPECTED')}
-                        title="広告出稿や不自然な急増が疑われるチャンネルのみ表示"
-                      >
-                        📢 広告疑い ({channels.filter(c => Boolean(c.anomaly_type)).length})
-                      </button>
-                      <button
-                        className={`${styles.excludeAnomalyBtn} ${excludeAnomaly ? styles.excludeAnomalyBtnActive : ''}`}
-                        onClick={() => setExcludeAnomaly(!excludeAnomaly)}
-                        title={excludeAnomaly ? "広告・異常疑いの除外を解除" : "広告出稿や業者依頼が疑われるチャンネルを一覧から除外"}
-                      >
-                        {excludeAnomaly ? '🚫 異常疑いを除外中' : '🛡️ 異常疑いを除外'}
-                      </button>
-                    </div>
-
-                    {/* 牽引動画TOP3一括制御ボタン */}
-                    <button
-                      onClick={() => setIsAllTopVideosExpanded(!isAllTopVideosExpanded)}
-                      className={`${styles.toggleAllTopVideosBtn} ${isAllTopVideosExpanded ? styles.toggleActiveTopVideos : ''}`}
-                      title={isAllTopVideosExpanded ? "表示中のチャンネルの牽引動画TOP3を一括で閉じる" : "表示中のチャンネルの牽引動画TOP3を一括で展開"}
-                    >
-                      <Flame size={14} className={isAllTopVideosExpanded ? styles.activeFlameIcon : ''} />
-                      <span>{isAllTopVideosExpanded ? 'TOP3一括閉じる' : 'TOP3一括表示'}</span>
-                    </button>
-
-                    {/* トレンドグラフ一括制御（トグルボタン ＆ 指標選択ドロップダウンの一体化グループ） */}
-                    <div className={styles.trendControlGroup}>
-                      <button
-                        onClick={() => setIsAllTrendExpanded(!isAllTrendExpanded)}
-                        className={`${styles.toggleAllTrendsBtn} ${isAllTrendExpanded ? styles.toggleActive : ''}`}
-                        title={isAllTrendExpanded ? "表示中のチャンネルのトレンド表示を一括で閉じる" : "表示中のチャンネルのトレンド表示を一括で展開"}
-                      >
-                        {isAllTrendExpanded ? (
-                          <>
-                            <TrendingDown size={14} />
-                            <span>一括閉じる</span>
-                          </>
-                        ) : (
-                          <>
-                            <TrendingUp size={14} />
-                            <span>トレンド一括表示</span>
-                          </>
-                        )}
-                      </button>
-
-                      <div className={styles.trendMetricSelectWrapper}>
-                        <BarChart2 size={14} className={styles.trendMetricIcon} />
-                        <select
-                          value={trendMetric}
-                          onChange={(e) => setTrendMetric(e.target.value as TrendMetric)}
-                          className={styles.trendMetricSelect}
-                          title="一括表示・切替する統計指標を選択"
-                        >
-                          <option value="views">🎬 指標: 総再生数</option>
-                          <option value="subscribers">👥 指標: 登録者数</option>
-                          <option value="videos">📹 指標: 動画数</option>
-                          <option value="weekday">📅 指標: 曜日別</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* ソートコントロール */}
-                    <div className={styles.sortControlGroup}>
-                      <div className={styles.sortSelectWrapper}>
-                        <ArrowUpDown size={14} className={styles.sortIcon} />
-                        <select
-                          value={sortBy}
-                          onChange={(e) => setSortBy(e.target.value as SortKey)}
-                          className={styles.sortSelect}
-                          title="並び替え基準を選択"
-                        >
-                          <option value="custom">カスタム順 (手動ドラッグ順)</option>
-                          <option value="subscribers">登録者数順</option>
-                          <option value="views">総再生数順</option>
-                          <option value="videos">動画数順</option>
-                          <option value="avg_views">平均再生数順</option>
-                        </select>
-                      </div>
-
-                      {sortBy !== 'custom' && (
-                        <button
-                          onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}
-                          className={styles.sortOrderBtn}
-                          title={sortOrder === 'desc' ? '多い順 (降順) -> 少ない順に切替' : '少ない順 (昇順) -> 多い順に切替'}
-                        >
-                          {sortOrder === 'desc' ? (
-                            <>
-                              <ArrowDown size={14} />
-                              <span>多い順</span>
-                            </>
-                          ) : (
-                            <>
-                              <ArrowUp size={14} />
-                              <span>少ない順</span>
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  <DashboardFilterBar
+                    channels={channels}
+                    searchQuery={searchQuery}
+                    onSearchQueryChange={setSearchQuery}
+                    selectedTag={selectedTag}
+                    onSelectTag={setSelectedTag}
+                    tagSummaries={tagSummaries}
+                    rankFilter={rankFilter}
+                    onRankFilterChange={setRankFilter}
+                    signalFilter={signalFilter}
+                    onSignalFilterChange={setSignalFilter}
+                    excludeAnomaly={excludeAnomaly}
+                    onExcludeAnomalyChange={setExcludeAnomaly}
+                    isAllTopVideosExpanded={isAllTopVideosExpanded}
+                    onToggleAllTopVideos={() => setIsAllTopVideosExpanded(!isAllTopVideosExpanded)}
+                    isAllTrendExpanded={isAllTrendExpanded}
+                    onToggleAllTrends={() => setIsAllTrendExpanded(!isAllTrendExpanded)}
+                    trendMetric={trendMetric}
+                    onTrendMetricChange={setTrendMetric}
+                    sortBy={sortBy}
+                    onSortByChange={setSortBy}
+                    sortOrder={sortOrder}
+                    onToggleSortOrder={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}
+                  />
                 )}
               </div>
 

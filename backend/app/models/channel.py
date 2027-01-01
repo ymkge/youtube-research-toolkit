@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean
 from sqlalchemy.orm import relationship
 from app.db.session import Base
+from app.core.datetime_utils import utc_now
 import datetime
 
 class Channel(Base):
@@ -24,7 +25,7 @@ class Channel(Base):
     ai_analysis_generated_at = Column(DateTime, nullable=True)
     videos_synced_at = Column(DateTime, nullable=True)
     tags = Column(Text, default="[]", nullable=True)
-    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     # 1対多のリレーションシップ (チャンネル削除時に紐づく動画も削除)
     videos = relationship("Video", back_populates="channel", cascade="all, delete-orphan")

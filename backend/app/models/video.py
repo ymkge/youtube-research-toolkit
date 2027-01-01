@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Boolean
 from sqlalchemy.orm import relationship
 from app.db.session import Base
+from app.core.datetime_utils import utc_now
 import datetime
 
 class Video(Base):
@@ -23,7 +24,7 @@ class Video(Base):
     previous_view_count = Column(Integer, default=0)
     daily_view_growth = Column(Integer, default=0)
     last_growth_updated_at = Column(DateTime, nullable=True)
-    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     # チャンネルとの多対1リレーションシップ
     channel = relationship("Channel", back_populates="videos")

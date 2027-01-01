@@ -24,6 +24,7 @@ except Exception:
     pass
 
 from app.db.session import SessionLocal, engine
+from app.core.datetime_utils import utc_now
 from app.models.channel import Channel
 from app.models.channel_stats_history import ChannelStatsHistory
 from app.services.youtube import youtube_service
@@ -93,8 +94,8 @@ def sync_channel_videos_growth(db: Session, channel: Channel):
                         v.daily_view_growth = new_views - old_views
                         v.previous_view_count = old_views
                     v.view_count = new_views
-                    v.last_growth_updated_at = datetime.datetime.utcnow()
-                    v.updated_at = datetime.datetime.utcnow()
+                    v.last_growth_updated_at = utc_now()
+                    v.updated_at = utc_now()
         except Exception as ex:
             print(f"Error updating video growth stats for chunk in {channel.title}: {ex}")
 
@@ -119,7 +120,7 @@ def run_db_mode():
                 channel.subscriber_count = stats["subscriber_count"]
                 channel.view_count = stats["view_count"]
                 channel.video_count = stats["video_count"]
-                channel.updated_at = datetime.datetime.utcnow()
+                channel.updated_at = utc_now()
 
                 history_record = db.query(ChannelStatsHistory).filter(
                     ChannelStatsHistory.channel_id == channel.id,

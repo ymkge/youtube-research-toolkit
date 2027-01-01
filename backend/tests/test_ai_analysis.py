@@ -7,6 +7,7 @@ from app.models.video import Video
 from app.models.channel_stats_history import ChannelStatsHistory
 from app.schemas.ai_analysis import AIAnalysisResponse, FeaturedVideoInfo
 from app.core.config import settings
+from app.core.datetime_utils import utc_now
 
 # モック用のダミーAIレスポンス
 MOCK_AI_RESPONSE = {
@@ -43,7 +44,7 @@ def test_analyze_channel_no_videos(client, db):
     assert response.status_code == 400
     assert "分析に必要な動画データがありません" in response.json()["detail"]
 
-@patch("app.api.endpoints.channels.ai_service")
+@patch("app.api.endpoints.channels_analytics.ai_service")
 def test_analyze_channel_no_api_key(mock_ai, client, db):
     """
     GEMINI_API_KEY が未設定の場合に 400 Bad Request になるかを検証。
@@ -52,7 +53,7 @@ def test_analyze_channel_no_api_key(mock_ai, client, db):
     c = Channel(youtube_channel_id="UC_NO_KEY", title="No Key Channel", sort_order=0)
     db.add(c)
     db.flush()
-    v = Video(channel_id=c.id, youtube_video_id="video_id", title="Video Title", published_at=datetime.utcnow())
+    v = Video(channel_id=c.id, youtube_video_id="video_id", title="Video Title", published_at=utc_now())
     db.add(v)
     db.commit()
 
@@ -63,7 +64,7 @@ def test_analyze_channel_no_api_key(mock_ai, client, db):
     assert response.status_code == 400
     assert "APIキーが設定されていません" in response.json()["detail"]
 
-@patch("app.api.endpoints.channels.ai_service")
+@patch("app.api.endpoints.channels_analytics.ai_service")
 def test_analyze_channel_success_and_cache(mock_ai, client, db):
     """
     正常系：初回は AI サービスを呼び出し、2回目はキャッシュから値を取得すること（モックが呼ばれないこと）を検証。
@@ -71,7 +72,7 @@ def test_analyze_channel_success_and_cache(mock_ai, client, db):
     c = Channel(youtube_channel_id="UC_CACHE_TEST", title="Cache Channel", sort_order=0)
     db.add(c)
     db.flush()
-    v = Video(channel_id=c.id, youtube_video_id="v_id", title="Video Title", published_at=datetime.utcnow() - timedelta(hours=1))
+    v = Video(channel_id=c.id, youtube_video_id="v_id", title="Video Title", published_at=utc_now() - timedelta(hours=1))
     db.add(v)
     db.commit()
 
@@ -81,7 +82,7 @@ def test_analyze_channel_success_and_cache(mock_ai, client, db):
     # 戻り値を AIAnalysisResponse の型で作成
     mock_response = AIAnalysisResponse(
         **MOCK_AI_RESPONSE,
-        generated_at=datetime.utcnow()
+        generated_at=utc_now()
     )
     mock_ai.analyze_channel_positioning.return_value = mock_response
 
@@ -101,7 +102,7 @@ def test_analyze_channel_success_and_cache(mock_ai, client, db):
     # 3. キャッシュ期限パージ検証: 動画データが同期され、updated_at が更新された場合
     # 最終更新（同期）時刻を「分析生成日時よりも未来」に書き換える
     db.refresh(c)
-    c.updated_at = datetime.utcnow() + timedelta(minutes=5)
+    c.updated_at = utc_now() + timedelta(minutes=5)
     db.commit()
 
     # 3回目リクエスト（動画同期が入ったためキャッシュが無効化され、再び API コールが走る）
@@ -110,7 +111,7 @@ def test_analyze_channel_success_and_cache(mock_ai, client, db):
     # 呼び出し回数が 2回 に増えたことを検証
     assert mock_ai.analyze_channel_positioning.call_count == 2
 
-@patch("app.api.endpoints.channels.ai_service")
+@patch("app.api.endpoints.channels_analytics.ai_service")
 def test_analyze_channel_with_none_values(mock_ai, client, db):
     """
     登録者数や再生数、動画の高評価・コメント数が None の状態でリクエストを送った際、
@@ -133,7 +134,7 @@ def test_analyze_channel_with_none_values(mock_ai, client, db):
         view_count=None,
         like_count=None,
         comment_count=None,
-        published_at=datetime.utcnow()
+        published_at=utc_now()
     )
     db.add(v)
     db.commit()
@@ -143,7 +144,7 @@ def test_analyze_channel_with_none_values(mock_ai, client, db):
     
     mock_response = AIAnalysisResponse(
         **MOCK_AI_RESPONSE,
-        generated_at=datetime.utcnow()
+        generated_at=utc_now()
     )
     mock_ai.analyze_channel_positioning.return_value = mock_response
 
@@ -165,7 +166,7 @@ def test_analyze_channel_with_none_values(mock_ai, client, db):
     assert called_video_data["like_count"] is None
     assert called_video_data["comment_count"] is None
 
-@patch("app.api.endpoints.channels.ai_service")
+@patch("app.api.endpoints.channels_analytics.ai_service")
 def test_analyze_channel_is_featured(mock_ai, client, db):
     """
     注目フラグ (is_pinned=True) のあるチャンネルの分析時、is_featured=True で
@@ -184,7 +185,7 @@ def test_analyze_channel_is_featured(mock_ai, client, db):
         youtube_video_id="v_feat_id",
         title="Featured Video Title",
         view_count=5000,
-        published_at=datetime.utcnow()
+        published_at=utc_now()
     )
     db.add(v)
     db.commit()
@@ -192,7 +193,7 @@ def test_analyze_channel_is_featured(mock_ai, client, db):
     mock_ai.is_configured.return_value = True
     featured_mock_resp = AIAnalysisResponse(
         **{**MOCK_AI_RESPONSE, "recent_growth_analysis": "直近でポモドーロ動画が急上昇し、サムネイルの大文字が寄与。"},
-        generated_at=datetime.utcnow()
+        generated_at=utc_now()
     )
     mock_ai.analyze_channel_positioning.return_value = featured_mock_resp
 
@@ -205,7 +206,7 @@ def test_analyze_channel_is_featured(mock_ai, client, db):
     call_kwargs = mock_ai.analyze_channel_positioning.call_args
     assert call_kwargs[1].get("is_featured") is True
 
-@patch("app.api.endpoints.channels.ai_service")
+@patch("app.api.endpoints.channels_analytics.ai_service")
 def test_analyze_channel_declining(mock_ai, client, db):
     """
     登録者減少チャンネル（衰退シグナル）の分析時、decline_reason_analysis が
@@ -220,16 +221,16 @@ def test_analyze_channel_declining(mock_ai, client, db):
     db.flush()
 
     # 前日比登録者減少データを作成 (-10名)
-    h1 = ChannelStatsHistory(channel_id=c.id, subscriber_count=1000, recorded_at=datetime.utcnow() - timedelta(days=1))
-    h2 = ChannelStatsHistory(channel_id=c.id, subscriber_count=990, recorded_at=datetime.utcnow())
-    v = Video(channel_id=c.id, youtube_video_id="v_declining", title="Declining Vid", published_at=datetime.utcnow())
+    h1 = ChannelStatsHistory(channel_id=c.id, subscriber_count=1000, recorded_at=utc_now() - timedelta(days=1))
+    h2 = ChannelStatsHistory(channel_id=c.id, subscriber_count=990, recorded_at=utc_now())
+    v = Video(channel_id=c.id, youtube_video_id="v_declining", title="Declining Vid", published_at=utc_now())
     db.add_all([h1, h2, v])
     db.commit()
 
     mock_ai.is_configured.return_value = True
     declining_mock_resp = AIAnalysisResponse(
         **{**MOCK_AI_RESPONSE, "decline_reason_analysis": "・更新間隔が過去1ヶ月空いたことによる離脱\n・既存コンテンツのマンネリ化"},
-        generated_at=datetime.utcnow()
+        generated_at=utc_now()
     )
     mock_ai.analyze_channel_positioning.return_value = declining_mock_resp
 
@@ -239,7 +240,7 @@ def test_analyze_channel_declining(mock_ai, client, db):
     assert res_json["decline_reason_analysis"] is not None
     assert "更新間隔が過去1ヶ月空いたこと" in res_json["decline_reason_analysis"]
 
-@patch("app.api.endpoints.channels.ai_service")
+@patch("app.api.endpoints.channels_analytics.ai_service")
 def test_analyze_channel_is_featured_with_video_links(mock_ai, client, db):
     """
     注目フラグチャンネルの分析時、最注目動画のURLおよびIDが
@@ -259,7 +260,7 @@ def test_analyze_channel_is_featured_with_video_links(mock_ai, client, db):
         youtube_video_id="spike_vid_01",
         title="1.5倍バズ動画",
         view_count=15000,
-        published_at=datetime.utcnow() - timedelta(days=5)
+        published_at=utc_now() - timedelta(days=5)
     )
     db.add(v1)
     db.commit()
@@ -268,7 +269,7 @@ def test_analyze_channel_is_featured_with_video_links(mock_ai, client, db):
     
     featured_mock_resp = AIAnalysisResponse(
         **{**MOCK_AI_RESPONSE, "recent_growth_analysis": "直近で急成長しています。"},
-        generated_at=datetime.utcnow()
+        generated_at=utc_now()
     )
     featured_mock_resp.featured_videos = [
         FeaturedVideoInfo(
@@ -291,7 +292,7 @@ def test_analyze_channel_is_featured_with_video_links(mock_ai, client, db):
     assert res_data["featured_videos"][0]["youtube_video_id"] == "spike_vid_01"
     assert res_data["featured_videos"][0]["url"] == "https://www.youtube.com/watch?v=spike_vid_01"
 
-@patch("app.api.endpoints.channels.ai_service")
+@patch("app.api.endpoints.channels_analytics.ai_service")
 def test_analyze_channel_24h_cache_expiration(mock_ai, client, db):
     """
     24時間スマートキャッシュの検証:
@@ -302,12 +303,12 @@ def test_analyze_channel_24h_cache_expiration(mock_ai, client, db):
     c = Channel(youtube_channel_id="UC_24H_TEST", title="24h Test Channel", sort_order=0)
     db.add(c)
     db.flush()
-    v = Video(channel_id=c.id, youtube_video_id="v_24h", title="Video Title", published_at=datetime.utcnow())
+    v = Video(channel_id=c.id, youtube_video_id="v_24h", title="Video Title", published_at=utc_now())
     db.add(v)
     db.commit()
 
     mock_ai.is_configured.return_value = True
-    mock_response = AIAnalysisResponse(**MOCK_AI_RESPONSE, generated_at=datetime.utcnow())
+    mock_response = AIAnalysisResponse(**MOCK_AI_RESPONSE, generated_at=utc_now())
     mock_ai.analyze_channel_positioning.return_value = mock_response
 
     # 1. 初回生成
@@ -316,7 +317,7 @@ def test_analyze_channel_24h_cache_expiration(mock_ai, client, db):
 
     # 2. 23時間前に生成されたことに時刻を偽装 -> キャッシュ有効
     db.refresh(c)
-    c.ai_analysis_generated_at = datetime.utcnow() - timedelta(hours=23)
+    c.ai_analysis_generated_at = utc_now() - timedelta(hours=23)
     c.updated_at = c.ai_analysis_generated_at
     db.commit()
 
@@ -325,7 +326,7 @@ def test_analyze_channel_24h_cache_expiration(mock_ai, client, db):
     assert mock_ai.analyze_channel_positioning.call_count == 1  # 増えない
 
     # 3. 25時間前に偽装 -> キャッシュ切れで再呼び出し
-    c.ai_analysis_generated_at = datetime.utcnow() - timedelta(hours=25)
+    c.ai_analysis_generated_at = utc_now() - timedelta(hours=25)
     c.updated_at = c.ai_analysis_generated_at
     db.commit()
 
@@ -334,7 +335,7 @@ def test_analyze_channel_24h_cache_expiration(mock_ai, client, db):
     assert mock_ai.analyze_channel_positioning.call_count == 2  # 増える
 
     # 4. 24時間以内だが force=true でリクエスト -> 強制更新
-    c.ai_analysis_generated_at = datetime.utcnow() - timedelta(hours=1)
+    c.ai_analysis_generated_at = utc_now() - timedelta(hours=1)
     c.updated_at = c.ai_analysis_generated_at
     db.commit()
 
@@ -342,7 +343,7 @@ def test_analyze_channel_24h_cache_expiration(mock_ai, client, db):
     assert res4.status_code == 200
     assert mock_ai.analyze_channel_positioning.call_count == 3  # 増える
 
-@patch("app.api.endpoints.channels.ai_service")
+@patch("app.api.endpoints.channels_analytics.ai_service")
 def test_analyze_channel_corrupted_cache_fallback(mock_ai, client, db):
     """
     破損キャッシュ/旧スキーマデータのフォールバック検証:
@@ -353,17 +354,17 @@ def test_analyze_channel_corrupted_cache_fallback(mock_ai, client, db):
         youtube_channel_id="UC_CORRUPTED",
         title="Corrupted Cache Channel",
         ai_analysis="{ invalid json content }",
-        ai_analysis_generated_at=datetime.utcnow(),
+        ai_analysis_generated_at=utc_now(),
         sort_order=0
     )
     db.add(c)
     db.flush()
-    v = Video(channel_id=c.id, youtube_video_id="v_corr", title="Video", published_at=datetime.utcnow())
+    v = Video(channel_id=c.id, youtube_video_id="v_corr", title="Video", published_at=utc_now())
     db.add(v)
     db.commit()
 
     mock_ai.is_configured.return_value = True
-    mock_response = AIAnalysisResponse(**MOCK_AI_RESPONSE, generated_at=datetime.utcnow())
+    mock_response = AIAnalysisResponse(**MOCK_AI_RESPONSE, generated_at=utc_now())
     mock_ai.analyze_channel_positioning.return_value = mock_response
 
     res = client.post(f"/api/channels/{c.id}/analyze")
@@ -438,7 +439,7 @@ def test_early_stage_channel_prompt(db):
         "weekly_video_count": 2,
         "description": "新規チャンネルです"
     }
-    v_list = [{"title": "Vid 1", "published_at": datetime.utcnow(), "view_count": 100}]
+    v_list = [{"title": "Vid 1", "published_at": utc_now(), "view_count": 100}]
     
     with patch.object(ai_service, "_generate_content_with_retry") as mock_gen:
         mock_gen.return_value = MagicMock(text=json.dumps(MOCK_AI_RESPONSE))

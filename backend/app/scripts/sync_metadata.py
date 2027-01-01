@@ -18,6 +18,7 @@ except Exception:
     pass
 
 from app.db.session import SessionLocal
+from app.core.datetime_utils import utc_now
 from app.models.channel import Channel
 from app.models.channel_stats_history import ChannelStatsHistory
 from app.services.youtube import youtube_service
@@ -51,7 +52,7 @@ def sync_all_metadata_cli():
         print(f"取得完了: {len(batch_info)} 件のチャンネル情報を受信しました。\n")
 
         updated_count = 0
-        now_utc = datetime.datetime.utcnow()
+        now_utc = utc_now()
 
         for c in channels:
             cid = c.youtube_channel_id

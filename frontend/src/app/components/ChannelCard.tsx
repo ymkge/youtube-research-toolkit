@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Channel, fetchChannelHistory, ChannelStatsHistory, updateChannelPin, deleteChannel, toggleOwnChannel, syncSingleChannelVideos, updateChannelTags } from '../utils/api';
+import { Channel, fetchChannelHistory, ChannelStatsHistory, toggleOwnChannel, syncSingleChannelVideos } from '../utils/api';
 import styles from './ChannelCard.module.css';
 import ChannelHistoryChart from './ChannelHistoryChart';
 import ChannelAvatar from './ChannelAvatar';
-import { Users, Tv, Play, Clock, Trash2, Calendar, BarChart2, Pin, MoreVertical, GripVertical, TrendingUp, TrendingDown, Brain, Sparkles, AlertCircle, CheckCircle2, Trophy, ArrowRight, Flame, Home, Megaphone, AlertTriangle, Ghost, ExternalLink, RotateCw, Tag, Plus, X } from 'lucide-react';
+import ChannelTagEditor from './ChannelTagEditor';
+import ChannelTopVideos from './ChannelTopVideos';
+import { useToast } from './Toast';
+import { Users, Tv, Play, Clock, Trash2, Calendar, BarChart2, Pin, MoreVertical, GripVertical, TrendingUp, Brain, Flame, Home, Megaphone, AlertTriangle, Ghost, TrendingDown } from 'lucide-react';
 
 interface ChannelCardProps {
   channel: Channel;
@@ -92,12 +95,8 @@ export default function ChannelCard({
   const [isDeleting, setIsDeleting] = useState(false);
   const [isPinning, setIsPinning] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { showToast } = useToast();
 
-  // タグ編集用ステート
-  const [isAddingTag, setIsAddingTag] = useState(false);
-  const [newTagInput, setNewTagInput] = useState('');
-  const [isUpdatingTags, setIsUpdatingTags] = useState(false);
-  
   // トレンドグラフ表示用ステート
   const [showChart, setShowChart] = useState(false);
   const [history, setHistory] = useState<ChannelStatsHistory[]>([]);
@@ -108,55 +107,6 @@ export default function ChannelCard({
   const [showTopVideos, setShowTopVideos] = useState(false);
   const [isSyncingVideos, setIsSyncingVideos] = useState(false);
 
-  const handleAddTag = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const trimmed = newTagInput.trim();
-    if (!trimmed || isUpdatingTags) return;
-
-    const currentTags = channel.tags || [];
-    if (currentTags.includes(trimmed)) {
-      setNewTagInput('');
-      setIsAddingTag(false);
-      return;
-    }
-
-    const updatedTags = [...currentTags, trimmed];
-    setIsUpdatingTags(true);
-    try {
-      await updateChannelTags(channel.id, updatedTags);
-      if (onUpdateTags) {
-        onUpdateTags(channel.id, updatedTags);
-      }
-      setNewTagInput('');
-      setIsAddingTag(false);
-    } catch (err: any) {
-      console.error('タグ追加エラー:', err);
-      alert(err.message || 'タグの追加に失敗しました。');
-    } finally {
-      setIsUpdatingTags(false);
-    }
-  };
-
-  const handleRemoveTag = async (e: React.MouseEvent, tagToRemove: string) => {
-    e.stopPropagation();
-    if (isUpdatingTags) return;
-
-    const currentTags = channel.tags || [];
-    const updatedTags = currentTags.filter((t) => t !== tagToRemove);
-    setIsUpdatingTags(true);
-    try {
-      await updateChannelTags(channel.id, updatedTags);
-      if (onUpdateTags) {
-        onUpdateTags(channel.id, updatedTags);
-      }
-    } catch (err: any) {
-      console.error('タグ削除エラー:', err);
-      alert(err.message || 'タグの削除に失敗しました。');
-    } finally {
-      setIsUpdatingTags(false);
-    }
-  };
-
   const handleSyncVideos = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (isSyncingVideos) return;
@@ -166,9 +116,10 @@ export default function ChannelCard({
       if (onUpdateChannel) {
         onUpdateChannel(updated);
       }
+      showToast('動画データを同期しました。', 'success');
     } catch (err: any) {
       console.error("動画同期エラー:", err);
-      alert(err.message || "動画の同期に失敗しました。");
+      showToast(err.message || "動画の同期に失敗しました。", 'error');
     } finally {
       setIsSyncingVideos(false);
     }
@@ -344,7 +295,7 @@ export default function ChannelCard({
                   }
                 } catch (err) {
                   console.error("自チャンネル切り替えエラー:", err);
-                  alert("自チャンネル設定の更新に失敗しました。");
+                  showToast("自チャンネル設定の更新に失敗しました。", 'error');
                 }
               }}
               title={channel.is_own_channel ? "自チャンネル設定を解除" : "このチャンネルを自分のチャンネルに設定"}
@@ -512,101 +463,13 @@ export default function ChannelCard({
       </p>
 
       {/* 🏷️ 分類タグエリア */}
-      <div className={styles.tagsRow}>
-        <div className={styles.tagsHeader}>
-          <Tag size={12} className={styles.tagSectionIcon} />
-          <span className={styles.tagSectionLabel}>タグ:</span>
-        </div>
-        <div className={styles.tagList}>
-          {channel.tags && channel.tags.map((tag) => (
-            <span
-              key={tag}
-              className={styles.tagBadge}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectTag?.(tag);
-              }}
-              title={`クリックして「${tag}」で絞り込み`}
-            >
-              <span className={styles.tagText}>{tag}</span>
-              <button
-                type="button"
-                className={styles.removeTagBtn}
-                onClick={(e) => handleRemoveTag(e, tag)}
-                title={`「${tag}」タグを削除`}
-                disabled={isUpdatingTags}
-              >
-                <X size={10} />
-              </button>
-            </span>
-          ))}
-
-          {isAddingTag ? (
-            <form
-              className={styles.addTagForm}
-              onSubmit={handleAddTag}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <input
-                type="text"
-                className={styles.addTagInput}
-                placeholder="タグ名 (例: ポモドーロ)"
-                value={newTagInput}
-                onChange={(e) => setNewTagInput(e.target.value)}
-                list={`datalist-tags-${channel.id}`}
-                autoFocus
-                disabled={isUpdatingTags}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    setIsAddingTag(false);
-                    setNewTagInput('');
-                  }
-                }}
-              />
-              {allAvailableTags && allAvailableTags.length > 0 && (
-                <datalist id={`datalist-tags-${channel.id}`}>
-                  {allAvailableTags
-                    .filter((t) => !(channel.tags || []).includes(t))
-                    .map((t) => (
-                      <option key={t} value={t} />
-                    ))}
-                </datalist>
-              )}
-              <button
-                type="submit"
-                className={styles.submitTagBtn}
-                disabled={!newTagInput.trim() || isUpdatingTags}
-              >
-                追加
-              </button>
-              <button
-                type="button"
-                className={styles.cancelTagBtn}
-                onClick={() => {
-                  setIsAddingTag(false);
-                  setNewTagInput('');
-                }}
-              >
-                取消
-              </button>
-            </form>
-          ) : (
-            <button
-              type="button"
-              className={styles.addTagTriggerBtn}
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsAddingTag(true);
-              }}
-              title="新しいタグを追加"
-              disabled={isUpdatingTags}
-            >
-              <Plus size={11} />
-              <span>タグ追加</span>
-            </button>
-          )}
-        </div>
-      </div>
+      <ChannelTagEditor
+        channelId={channel.id}
+        tags={channel.tags}
+        allAvailableTags={allAvailableTags}
+        onUpdateTags={onUpdateTags}
+        onSelectTag={onSelectTag}
+      />
 
       {/* 分析メトリクス用チップ行 */}
       <div className={styles.chipsRow}>
@@ -699,96 +562,13 @@ export default function ChannelCard({
 
       {/* 🚀 前日再生数急増動画 TOP3 アコーディオン展開エリア */}
       {showTopVideos && (
-        <div className={styles.topVideosSection}>
-          <div className={styles.topVideosHeader}>
-            <div className={styles.topVideosTitle}>
-              <Flame size={14} className={styles.topVideosHeaderIcon} />
-              <span>前日急増動画 TOP3（急成長要因）</span>
-            </div>
-            <div className={styles.topVideosHeaderRight}>
-              <span className={styles.topVideosSub}>前日再生数増分 / 累計</span>
-              <button
-                className={`${styles.syncVideosBtn} ${isSyncingVideos ? styles.syncSpinning : ''}`}
-                onClick={handleSyncVideos}
-                title="このチャンネルの動画再生数を今すぐ再同期"
-                disabled={isSyncingVideos}
-              >
-                <RotateCw size={11} />
-              </button>
-            </div>
-          </div>
-
-          {channel.top_videos && channel.top_videos.length > 0 ? (
-            <div className={styles.topVideosList}>
-              {channel.top_videos.map((vid, idx) => (
-                <a
-                  key={vid.youtube_video_id || vid.id}
-                  href={`https://www.youtube.com/watch?v=${vid.youtube_video_id}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.topVideoItem}
-                  title={`${vid.title} (前日増加: +${(vid.daily_view_growth || 0).toLocaleString()}回 / 累計: ${vid.view_count.toLocaleString()}回)`}
-                >
-                  <div className={styles.topVideoRankBadge}>
-                    {idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}
-                  </div>
-                  <div className={styles.topVideoThumbnailWrapper}>
-                    {vid.thumbnail_url ? (
-                      <img
-                        src={vid.thumbnail_url}
-                        alt={vid.title}
-                        className={styles.topVideoThumbnail}
-                        referrerPolicy="no-referrer"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    ) : (
-                      <div className={styles.topVideoThumbnailPlaceholder}>
-                        <Play size={14} />
-                      </div>
-                    )}
-                    {vid.is_short && (
-                      <span className={styles.topVideoShortTag}>Shorts</span>
-                    )}
-                  </div>
-                  <div className={styles.topVideoContent}>
-                    <div className={styles.topVideoItemTitle}>
-                      {vid.title}
-                    </div>
-                    <div className={styles.topVideoStatsRow}>
-                      {/* 前日増加量バッジ */}
-                      {vid.daily_view_growth !== undefined && vid.daily_view_growth > 0 ? (
-                        <span 
-                          className={styles.growthHitBadge}
-                          title={`前日からの再生数増加: +${vid.daily_view_growth.toLocaleString()}回`}
-                        >
-                          🔥 前日 +{vid.daily_view_growth.toLocaleString()}回
-                        </span>
-                      ) : null}
-
-                      <span 
-                        className={styles.topVideoViewCount} 
-                        title={`累計再生数: ${vid.view_count.toLocaleString()}回${vid.multiplier_vs_avg ? ` (チャンネル平均の ${vid.multiplier_vs_avg.toFixed(1)}倍)` : ''}`}
-                      >
-                        <Play size={10} className={styles.statMiniIcon} />
-                        {formatNumber(vid.view_count)}回
-                      </span>
-
-                      <span className={styles.topVideoPublishDate} title={`公開日: ${formatDate(vid.published_at)}`}>
-                        {formatDate(vid.published_at)}
-                      </span>
-                    </div>
-                  </div>
-                  <ExternalLink size={12} className={styles.topVideoLinkIcon} />
-                </a>
-              ))}
-            </div>
-          ) : (
-            <div className={styles.topVideosEmpty}>
-              動画データが同期されていないか、動画が存在しません。
-            </div>
-          )}
-        </div>
+        <ChannelTopVideos
+          topVideos={channel.top_videos}
+          isSyncingVideos={isSyncingVideos}
+          onSyncVideos={handleSyncVideos}
+          formatNumber={formatNumber}
+          formatDate={formatDate}
+        />
       )}
 
       {/* ★ トレンド折れ線グラフコンポーネント (アコーディオン展開されるエリア) */}

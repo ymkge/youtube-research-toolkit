@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AIAnalysisResponse } from '../utils/api';
 import styles from './AIAnalysisModal.module.css';
+import { useToast } from './Toast';
 import { Sparkles, Brain, AlertCircle, CheckCircle2, Trophy, ArrowRight, X, RefreshCw, FileText, Image, Info, Flame, ExternalLink, Play, Home, Target, Zap, CheckSquare, TrendingDown } from 'lucide-react';
 
 interface AIAnalysisModalProps {
@@ -24,6 +25,7 @@ export default function AIAnalysisModal({
 }: AIAnalysisModalProps) {
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'report' | 'prescription'>('report');
+  const { showToast } = useToast();
 
   // モーダルが開いている間、背景のスクロールをロックする
   useEffect(() => {
@@ -100,7 +102,7 @@ export default function AIAnalysisModal({
       pdf.save(`AIポジショニング分析_${sanitizedTitle}_${dateStr}.pdf`);
     } catch (err) {
       console.error('PDF出力エラー:', err);
-      alert('PDFの出力に失敗しました。');
+      showToast('PDFの出力に失敗しました。', 'error');
     } finally {
       setIsExporting(false);
     }
@@ -124,7 +126,7 @@ export default function AIAnalysisModal({
       link.click();
     } catch (err) {
       console.error('画像出力エラー:', err);
-      alert('画像の出力に失敗しました。');
+      showToast('画像の出力に失敗しました。', 'error');
     } finally {
       setIsExporting(false);
     }

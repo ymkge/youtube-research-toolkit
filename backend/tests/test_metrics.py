@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from app.models.channel import Channel
 from app.models.video import Video
 from app.api.endpoints.channels import calculate_channel_metrics, parse_iso8601_duration
+from app.core.datetime_utils import utc_now
 
 def test_parse_iso8601_duration():
     """
@@ -51,7 +52,7 @@ def test_calculate_metrics_single_video(db):
     db.add(channel)
     db.commit()
 
-    published_date = datetime.utcnow()
+    published_date = utc_now()
     video = Video(
         channel_id=channel.id,
         youtube_video_id="video_single_id",
@@ -87,7 +88,7 @@ def test_calculate_metrics_multiple_videos(db):
     db.add(channel)
     db.commit()
 
-    now = datetime.utcnow()
+    now = utc_now()
     # 1本目: 10日前 投稿 (PT10M = 600秒, views: 1000, 通常動画)
     video1 = Video(
         channel_id=channel.id,

@@ -292,5 +292,14 @@
     "subscribers": 30000,
     "views": 17920269,
     "videos": 41
+  },
+  {
+    "date": "2027-01-01",
+    "subscriber_count": 30100,
+    "view_count": 17982381,
+    "video_count": 41,
+    "subscribers": 30100,
+    "views": 17982381,
+    "videos": 41
   }
 ]

@@ -814,5 +814,14 @@
     "subscribers": 36000,
     "views": 26971703,
     "videos": 55
+  },
+  {
+    "date": "2027-01-01",
+    "subscriber_count": 36100,
+    "view_count": 27006469,
+    "video_count": 55,
+    "subscribers": 36100,
+    "views": 27006469,
+    "videos": 55
   }
 ]
